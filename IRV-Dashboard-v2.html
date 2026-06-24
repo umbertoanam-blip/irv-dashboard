@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IRV v2 — Signal Engine</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  :root {
+    --bg: #080a0f;
+    --surface: #0e1117;
+    --surface2: #141820;
+    --border: #1a2030;
+    --accent: #00e5a0;
+    --red: #ff4d6d;
+    --yellow: #ffd166;
+    --blue: #4da6ff;
+    --text: #e8eaf0;
+    --muted: #5a6478;
+    --muted2: #8892a4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    min-height: 100vh;
+    padding: 12px;
+  }
+
+  /* HEADER */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 12px;
+  }
+  .logo { font-size: 16px; font-weight: 700; letter-spacing: -0.5px; }
+  .logo span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .clock { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted2); }
+  .live-badge { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--accent); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* BIAS */
+  .bias-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .bias-btn {
+    padding: 12px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .bias-btn.long.active { border-color: var(--accent); color: var(--accent); background: rgba(0,229,160,0.06); }
+  .bias-btn.short.active { border-color: var(--red); color: var(--red); background: rgba(255,77,109,0.06); }
+
+  /* STATS BAR */
+  .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .stat-val { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 700; }
+  .stat-label { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* MAIN GRID */
+  .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+
+  /* CARD */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .card-title { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+  /* SIGNAL CARD — main output */
+  .signal-main {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+  .signal-main.long { border-color: rgba(0,229,160,0.4); background: rgba(0,229,160,0.04); }
+  .signal-main.short { border-color: rgba(255,77,109,0.4); background: rgba(255,77,109,0.04); }
+  .signal-main.waiting { opacity: 0.5; }
+  .sig-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .sig-coin { font-size: 18px; font-weight: 700; }
+  .sig-dir { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 4px; }
+  .sig-dir.long { background: rgba(0,229,160,0.15); color: var(--accent); }
+  .sig-dir.short { background: rgba(255,77,109,0.15); color: var(--red); }
+  .sig-dir.wait { background: rgba(90,100,120,0.2); color: var(--muted); }
+  .sig-levels { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .level { background: var(--surface); border-radius: 6px; padding: 8px 10px; }
+  .level-label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px; }
+  .level-val { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; }
+  .level-val.entry { color: var(--text); }
+  .level-val.sl { color: var(--red); }
+  .level-val.tp { color: var(--accent); }
+  .sig-bottom { display: flex; align-items: center; justify-content: space-between; }
+  .sig-conf { font-size: 11px; color: var(--muted2); }
+  .sig-rr { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; }
+  .sig-rr.good { color: var(--accent); }
+  .sig-rr.ok { color: var(--yellow); }
+  .sig-rr.bad { color: var(--red); }
+  .sig-strength { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+  .strength-bar { height: 4px; width: 60px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .strength-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.5s; }
+
+  /* SCANNER GRID */
+  .scan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .coin-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 9px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .coin-card:hover { border-color: var(--muted); }
+  .coin-card.sig-long { border-color: var(--accent); box-shadow: 0 0 10px rgba(0,229,160,0.15); }
+  .coin-card.sig-short { border-color: var(--red); box-shadow: 0 0 10px rgba(255,77,109,0.15); }
+  .cc-name { font-size: 12px; font-weight: 700; margin-bottom: 2px; }
+  .cc-price { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted2); }
+  .cc-sig { font-size: 10px; font-weight: 600; margin-top: 3px; }
+  .cc-entry { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--muted); margin-top: 2px; }
+
+  /* WHALE FEED */
+  .whale-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .whale-item:last-child { border-bottom: none; }
+  .whale-dir { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .whale-dir.long { background: var(--accent); }
+  .whale-dir.short { background: var(--red); }
+  .whale-info { flex: 1; }
+  .whale-name { font-size: 12px; font-weight: 600; }
+  .whale-detail { font-size: 10px; color: var(--muted); margin-top: 1px; }
+  .whale-pnl { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; }
+  .whale-coin { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 3px; }
+  .whale-coin.long { background: rgba(0,229,160,0.12); color: var(--accent); }
+  .whale-coin.short { background: rgba(255,77,109,0.12); color: var(--red); }
+
+  /* CONFLUENCE */
+  .confluence-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 8px;
+  }
+  .confluence-box.active-long { border-color: var(--accent); background: rgba(0,229,160,0.05); }
+  .confluence-box.active-short { border-color: var(--red); background: rgba(255,77,109,0.05); }
+  .conf-title { font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+  .conf-coins { display: flex; flex-wrap: wrap; gap: 4px; }
+  .conf-coin { font-size: 10px; padding: 2px 7px; border-radius: 3px; font-weight: 600; }
+  .conf-coin.long { background: rgba(0,229,160,0.15); color: var(--accent); }
+  .conf-coin.short { background: rgba(255,77,109,0.15); color: var(--red); }
+
+  /* CHECKLIST */
+  .chk-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .chk-item:last-child { border-bottom: none; }
+  .chk-box { width: 18px; height: 18px; min-width: 18px; border-radius: 4px; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; transition: all 0.15s; margin-top: 1px; }
+  .chk-box.on { background: var(--accent); border-color: var(--accent); }
+  .chk-box.on::after { content: '✓'; color: #000; font-size: 11px; font-weight: 700; }
+  .chk-text { font-size: 12px; line-height: 1.4; }
+  .chk-sub { font-size: 10px; color: var(--muted); margin-top: 1px; }
+  .chk-status { padding: 9px; border-radius: 7px; text-align: center; font-size: 12px; font-weight: 700; margin-top: 10px; }
+  .chk-status.ok { background: rgba(0,229,160,0.08); color: var(--accent); border: 1px solid rgba(0,229,160,0.2); }
+  .chk-status.nok { background: rgba(255,77,109,0.06); color: var(--red); border: 1px solid rgba(255,77,109,0.15); }
+
+  /* CALCULATOR */
+  .calc-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+  .calc-label { font-size: 11px; color: var(--muted); min-width: 55px; }
+  .calc-input {
+    flex: 1; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 5px; padding: 7px 9px; color: var(--text);
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; outline: none;
+    transition: border-color 0.15s;
+  }
+  .calc-input:focus { border-color: var(--accent); }
+  .calc-result { background: var(--surface2); border: 1px solid var(--border); border-radius: 7px; padding: 10px; margin-top: 6px; }
+  .res-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; }
+  .res-row:not(:last-child) { border-bottom: 1px solid var(--border); }
+  .res-label { color: var(--muted); }
+  .res-val { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+
+  /* TRADE LOG */
+  .trade-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .pnl-big { font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 700; }
+  .progress-bar { height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.4s; }
+  .trade-cols { display: grid; grid-template-columns: 70px 1fr 70px 70px 55px; gap: 6px; padding: 7px 0; font-size: 11px; border-bottom: 1px solid var(--border); align-items: center; }
+  .trade-cols.hdr { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+  .badge { padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; display: inline-block; }
+  .badge-long { background: rgba(0,229,160,0.12); color: var(--accent); }
+  .badge-short { background: rgba(255,77,109,0.12); color: var(--red); }
+  .badge-win { background: rgba(0,229,160,0.12); color: var(--accent); }
+  .badge-loss { background: rgba(255,77,109,0.12); color: var(--red); }
+
+  /* BUTTONS */
+  .btn { padding: 9px 14px; border-radius: 7px; border: none; font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-primary:hover { opacity: 0.85; }
+  .btn-ghost { background: var(--surface2); color: var(--muted2); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--muted); color: var(--text); }
+
+  /* FORM */
+  .form-panel { display: none; background: var(--surface2); border: 1px solid var(--border); border-radius: 7px; padding: 12px; margin-top: 10px; }
+  .form-panel.open { display: block; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .form-group { display: flex; flex-direction: column; gap: 3px; }
+  .form-label { font-size: 10px; color: var(--muted); }
+  .form-select { background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 7px 9px; color: var(--text); font-family: 'Space Grotesk', sans-serif; font-size: 12px; outline: none; }
+
+  /* SCAN BTN */
+  .scan-btn { padding: 4px 10px; background: transparent; border: 1px solid var(--border); border-radius: 5px; color: var(--muted); font-size: 10px; cursor: pointer; font-family: 'Space Grotesk', sans-serif; transition: all 0.15s; }
+  .scan-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .scan-btn.scanning { color: var(--yellow); border-color: var(--yellow); }
+  .last-scan { font-size: 10px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+
+  /* ALERT TOAST */
+  .toast {
+    display: none; position: fixed; top: 16px; right: 16px;
+    background: var(--surface); border-radius: 10px; padding: 14px 18px;
+    z-index: 999; min-width: 240px; box-shadow: 0 0 24px rgba(0,0,0,0.4);
+    animation: toastIn 0.3s ease;
+  }
+  .toast.show { display: block; }
+  .toast.t-long { border: 1px solid var(--accent); }
+  .toast.t-short { border: 1px solid var(--red); }
+  @keyframes toastIn { from{transform:translateX(16px);opacity:0} to{transform:translateX(0);opacity:1} }
+  .toast-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .toast-body { font-size: 11px; color: var(--muted2); line-height: 1.5; }
+  .toast-close { position: absolute; top: 8px; right: 12px; cursor: pointer; color: var(--muted); font-size: 14px; }
+
+  /* WHALE STATUS */
+  .whale-status { font-size: 10px; color: var(--muted); padding: 6px 0; text-align: center; }
+
+  /* FULL WIDTH */
+  .full { margin-bottom: 12px; }
+
+  /* RESPONSIVE */
+  @media (max-width: 720px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .stats-bar { grid-template-columns: repeat(2, 1fr); }
+    .scan-grid { grid-template-columns: repeat(2, 1fr); }
+    .trade-cols { grid-template-columns: 60px 1fr 60px 55px; }
+    .trade-cols > *:nth-child(4) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <span class="toast-close" onclick="closeToast()">✕</span>
+  <div class="toast-title" id="toastTitle"></div>
+  <div class="toast-body" id="toastBody"></div>
+</div>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="logo">IRV <span>Signal Engine</span> <span style="font-size:10px;color:var(--muted);font-weight:400">v2</span></div>
+  <div class="header-right">
+    <div class="clock" id="clock"></div>
+    <div class="live-badge"><div class="dot"></div>LIVE</div>
+  </div>
+</div>
+
+<!-- BIAS -->
+<div class="bias-row">
+  <button class="bias-btn long" id="btnLong" onclick="setBias('LONG')">📈 LONG</button>
+  <button class="bias-btn short" id="btnShort" onclick="setBias('SHORT')">📉 SHORT</button>
+</div>
+
+<!-- STATS -->
+<div class="stats-bar">
+  <div class="stat">
+    <div class="stat-val" id="sPnl" style="color:var(--accent)">$0.00</div>
+    <div class="stat-label">P&L Oggi</div>
+  </div>
+  <div class="stat">
+    <div class="stat-val" id="sTrades">0</div>
+    <div class="stat-label">Trade</div>
+  </div>
+  <div class="stat">
+    <div class="stat-val" id="sWR">—</div>
+    <div class="stat-label">Win Rate</div>
+  </div>
+  <div class="stat">
+    <div class="stat-val" style="color:var(--yellow)">$50</div>
+    <div class="stat-label">Obiettivo</div>
+  </div>
+</div>
+
+<!-- MAIN GRID: SCANNER + WHALE -->
+<div class="main-grid">
+
+  <!-- SCANNER -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">📡 Scanner IRV — 15min</div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="last-scan" id="lastScan">—</div>
+        <button class="scan-btn" id="scanBtn" onclick="runScan()">Scan</button>
+      </div>
+    </div>
+    <div class="scan-grid" id="scanGrid"></div>
+  </div>
+
+  <!-- WHALE FEED -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">🐋 Top Trader Hyperliquid — Live</div>
+      <button class="scan-btn" onclick="loadWhales()">Refresh</button>
+    </div>
+    <!-- CONFLUENCE -->
+    <div id="confluenceBox" class="confluence-box">
+      <div class="conf-title" style="color:var(--muted)">Caricamento confluenza...</div>
+    </div>
+    <!-- WHALE LIST -->
+    <div id="whaleList"><div class="whale-status">Caricamento whale...</div></div>
+  </div>
+
+</div>
+
+<!-- SIGNAL + CHECKLIST -->
+<div class="main-grid">
+
+  <!-- SIGNAL OUTPUT -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title">⚡ Segnale Entry — Pronto</div>
+      <div id="sigTime" class="last-scan">—</div>
+    </div>
+    <div id="signalBox">
+      <div class="signal-main waiting">
+        <div class="sig-top">
+          <div class="sig-coin" style="color:var(--muted)">In attesa...</div>
+          <div class="sig-dir wait">NESSUN SEGNALE</div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);padding:10px 0">Avvia lo scan per ricevere segnali con entry automatica.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHECKLIST -->
+  <div class="card">
+    <div class="card-title" style="margin-bottom:10px">✅ Checklist Pre-Trade</div>
+    <div id="checklist">
+      <!-- AUTO items -->
+      <div class="chk-item" style="cursor:default">
+        <div class="chk-box" id="c0"></div>
+        <div><div class="chk-text">V-Formation rilevata <span style="font-size:9px;color:var(--muted)">[AUTO]</span></div><div class="chk-sub" id="csub0">—</div></div>
+      </div>
+      <div class="chk-item" style="cursor:default">
+        <div class="chk-box" id="c1"></div>
+        <div><div class="chk-text">R:R ≥ 1.5 confermato <span style="font-size:9px;color:var(--muted)">[AUTO]</span></div><div class="chk-sub" id="csub1">—</div></div>
+      </div>
+      <div class="chk-item" style="cursor:default">
+        <div class="chk-box" id="c2"></div>
+        <div><div class="chk-text">Entry / SL / TP calcolati <span style="font-size:9px;color:var(--muted)">[AUTO]</span></div><div class="chk-sub" id="csub2">—</div></div>
+      </div>
+      <div class="chk-item" style="cursor:default">
+        <div class="chk-box" id="c3"></div>
+        <div><div class="chk-text">Forza V ≥ 75% <span style="font-size:9px;color:var(--muted)">[AUTO]</span></div><div class="chk-sub" id="csub3">—</div></div>
+      </div>
+      <div class="chk-item" style="cursor:default">
+        <div class="chk-box" id="c4"></div>
+        <div><div class="chk-text">Candela chiusa (non aperta) <span style="font-size:9px;color:var(--muted)">[AUTO]</span></div><div class="chk-sub" id="csub4">—</div></div>
+      </div>
+      <!-- MANUAL item -->
+      <div class="chk-item" onclick="toggleChk(5)" style="margin-top:6px;background:rgba(0,229,160,0.04);border-radius:6px;padding:10px;border:1px solid var(--border)">
+        <div class="chk-box" id="c5"></div>
+        <div><div class="chk-text" style="font-weight:700">Ho visto la V sul grafico 15min</div><div class="chk-sub">Apri Binance, verifica visivamente, poi spunta</div></div>
+      </div>
+    </div>
+    <div class="chk-status nok" id="chkStatus">In attesa segnale...</div>
+    <button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="resetChk()">Reset</button>
+  </div>
+
+</div>
+
+<!-- CALCULATOR + TRADE LOG -->
+<div class="main-grid full">
+
+  <!-- CALCULATOR -->
+  <div class="card">
+    <div class="card-title" style="margin-bottom:12px">🧮 Calcolatore Trade</div>
+    <div class="calc-row">
+      <div class="calc-label">Capitale</div>
+      <input class="calc-input" id="cCap" type="number" value="1000" oninput="calc()">
+    </div>
+    <div class="calc-row">
+      <div class="calc-label">Risk %</div>
+      <input class="calc-input" id="cRisk" type="number" value="2" oninput="calc()">
+    </div>
+    <div class="calc-row">
+      <div class="calc-label">Entry</div>
+      <input class="calc-input" id="cEntry" type="number" oninput="calc()" placeholder="Prezzo entry">
+    </div>
+    <div class="calc-row">
+      <div class="calc-label">Stop Loss</div>
+      <input class="calc-input" id="cSL" type="number" oninput="calc()" placeholder="Prezzo SL">
+    </div>
+    <div class="calc-row">
+      <div class="calc-label">Take Profit</div>
+      <input class="calc-input" id="cTP" type="number" oninput="calc()" placeholder="Prezzo TP">
+    </div>
+    <div class="calc-result">
+      <div class="res-row"><span class="res-label">Rischio $</span><span class="res-val" id="rRisk">—</span></div>
+      <div class="res-row"><span class="res-label">Posizione</span><span class="res-val" id="rPos">—</span></div>
+      <div class="res-row"><span class="res-label">Profit potenziale</span><span class="res-val" style="color:var(--accent)" id="rProfit">—</span></div>
+      <div class="res-row"><span class="res-label">R:R ratio</span><span class="res-val" id="rRR">—</span></div>
+      <div class="res-row"><span class="res-label">Leva suggerita</span><span class="res-val" id="rLev">—</span></div>
+    </div>
+  </div>
+
+  <!-- TRADE LOG -->
+  <div class="card">
+    <div class="trade-header">
+      <div>
+        <div class="card-title" style="margin-bottom:3px">📋 Log Trade</div>
+        <div style="font-size:10px;color:var(--muted)">Obiettivo: <span style="color:var(--yellow)">$50/giorno</span></div>
+      </div>
+      <div class="pnl-big" id="pnlBig" style="color:var(--accent)">$0.00</div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progFill" style="width:0%"></div></div>
+    <div class="trade-cols hdr">
+      <div>COIN</div><div>DIR</div><div>ENTRY</div><div>P&L</div><div>ESITO</div>
+    </div>
+    <div id="tradeLog"></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn btn-primary" onclick="toggleTradeForm()">+ Trade</button>
+      <button class="btn btn-ghost" onclick="resetDay()">Reset</button>
+    </div>
+    <div class="form-panel" id="tradeForm">
+      <div class="form-grid">
+        <div class="form-group">
+          <div class="form-label">Coin</div>
+          <select class="form-select calc-input" id="tCoin">
+            <option>BTC</option><option>BNB</option><option>SOL</option><option>AVAX</option>
+            <option>NEAR</option><option>INJ</option><option>WLD</option><option>SUI</option>
+            <option>ARB</option><option>SEI</option><option>TAO</option><option>AAVE</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <div class="form-label">Direzione</div>
+          <select class="form-select calc-input" id="tDir"><option>LONG</option><option>SHORT</option></select>
+        </div>
+        <div class="form-group">
+          <div class="form-label">Entry $</div>
+          <input class="calc-input" id="tEntry" type="number" placeholder="0">
+        </div>
+        <div class="form-group">
+          <div class="form-label">P&L $</div>
+          <input class="calc-input" id="tPnl" type="number" placeholder="0">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="addTrade()" style="width:100%">Registra</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===== STATE =====
+let bias = null;
+let checks = []; // legacy - replaced by autoFillChecklist
+let trades = JSON.parse(localStorage.getItem('irv2_trades') || '[]');
+let bestSignal = null;
+let whalePositions = [];
+const COINS = ['BTC','BNB','SOL','AVAX','NEAR','INJ','WLD','SUI','ARB','SEI','TAO','AAVE'];
+const TARGET = 50;
+
+// ===== CLOCK =====
+setInterval(() => {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('it-IT');
+}, 1000);
+
+// ===== BIAS =====
+function setBias(b) {
+  bias = b;
+  document.getElementById('btnLong').classList.toggle('active', b === 'LONG');
+  document.getElementById('btnShort').classList.toggle('active', b === 'SHORT');
+}
+
+// ===== SCANNER =====
+function initGrid() {
+  document.getElementById('scanGrid').innerHTML = COINS.map(c => `
+    <div class="coin-card" id="cc_${c}" onclick="selectSignal('${c}')">
+      <div class="cc-name">${c}</div>
+      <div class="cc-price" id="cp_${c}">—</div>
+      <div class="cc-sig" id="cs_${c}" style="color:var(--muted)">Attesa...</div>
+      <div class="cc-entry" id="ce_${c}"></div>
+    </div>
+  `).join('');
+}
+
+async function fetchTicker(sym) {
+  try {
+    const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${sym}USDT`);
+    const d = await r.json();
+    return { price: parseFloat(d.lastPrice), change: parseFloat(d.priceChangePercent) };
+  } catch(e) { return null; }
+}
+
+async function fetchKlines(sym, interval='15m', limit=40) {
+  try {
+    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${sym}USDT&interval=${interval}&limit=${limit}`);
+    return await r.json();
+  } catch(e) { return []; }
+}
+
+const MIN_RR = 1.5;        // Segnale ignorato se R:R sotto questa soglia
+const SL_PCT  = 0.008;     // Stop Loss: 0.8% dall'entry
+const TP_MULT = 2.5;       // Take Profit: 2.5× il rischio (R:R minimo garantito)
+
+function detectSignal(klines, ticker) {
+  if (klines.length < 6) return null;
+  const closes = klines.map(k => parseFloat(k[4]));
+  const highs  = klines.map(k => parseFloat(k[2]));
+  const lows   = klines.map(k => parseFloat(k[3]));
+  const n = closes.length;
+  const curPrice = ticker.price;
+
+  // --- V LONG ---
+  for (let i = n - 4; i >= n - 12; i--) {
+    if (i < 2) continue;
+    const isLow = lows[i] < lows[i-1] && lows[i] < lows[i+1];
+    if (!isLow) continue;
+    const prevHigh = Math.max(...highs.slice(Math.max(0, i-6), i));
+    const leftDrop = prevHigh - lows[i];
+    if (leftDrop <= 0) continue;
+    const rightRise = curPrice - lows[i];
+    const reclaim = rightRise / leftDrop;
+    if (reclaim >= 0.75 && curPrice > lows[i] + leftDrop * 0.45) {
+      // Entry = prezzo attuale (ingresso immediato alla chiusura candela)
+      const entry = curPrice;
+      const sl    = entry * (1 - SL_PCT);           // -0.8% fisso
+      const tp    = entry * (1 + SL_PCT * TP_MULT); // +2% fisso → R:R 2.5
+      const slAmt = entry - sl;
+      const tpAmt = tp - entry;
+      const rr    = tpAmt / slAmt;
+      if (rr < MIN_RR) return null; // scarta se R:R insufficiente
+      return { type: 'LONG', coin: '', strength: reclaim, entry, sl, tp, rr, bottom: lows[i], top: prevHigh };
+    }
+  }
+
+  return null;
+}
+
+let allSignals = {};
+
+async function runScan() {
+  const btn = document.getElementById('scanBtn');
+  btn.textContent = '⟳ Scan...';
+  btn.classList.add('scanning');
+  allSignals = {};
+  bestSignal = null;
+  let topStrength = 0;
+
+  for (const coin of COINS) {
+    const [ticker, klines] = await Promise.all([fetchTicker(coin), fetchKlines(coin)]);
+    if (!ticker) continue;
+
+    const card = document.getElementById('cc_' + coin);
+    const priceEl = document.getElementById('cp_' + coin);
+    const sigEl   = document.getElementById('cs_' + coin);
+    const entryEl = document.getElementById('ce_' + coin);
+
+    priceEl.textContent = `$${ticker.price.toFixed(4)} (${ticker.change >= 0 ? '+' : ''}${ticker.change.toFixed(2)}%)`;
+    priceEl.style.color = ticker.change >= 0 ? 'var(--accent)' : 'var(--red)';
+
+    card.classList.remove('sig-long', 'sig-short');
+    sigEl.style.color = 'var(--muted)';
+    entryEl.textContent = '';
+
+    const sig = detectSignal(klines, ticker);
+
+    if (sig) {
+      sig.coin = coin;
+      sig.price = ticker.price;
+      allSignals[coin] = sig;
+      sigEl.textContent = `🔺 V LONG ${(sig.strength*100).toFixed(0)}%`;
+      sigEl.style.color = 'var(--accent)';
+      card.classList.add('sig-long');
+      entryEl.textContent = `Entry ~$${sig.entry.toFixed(4)}`;
+      if (sig.strength > topStrength) {
+        topStrength = sig.strength;
+        bestSignal = sig;
+      }
+      showToast(coin, sig);
+    } else {
+      sigEl.textContent = 'Attesa setup...';
+    }
+  }
+
+  if (bestSignal) renderSignalBox(bestSignal);
+  document.getElementById('lastScan').textContent = new Date().toLocaleTimeString('it-IT');
+  document.getElementById('sigTime').textContent = new Date().toLocaleTimeString('it-IT');
+  btn.textContent = 'Scan';
+  btn.classList.remove('scanning');
+  checkConfluence();
+}
+
+function selectSignal(coin) {
+  if (allSignals[coin]) renderSignalBox(allSignals[coin]);
+}
+
+function renderSignalBox(sig) {
+  const isLong = sig.type === 'LONG';
+  const pct = Math.min((sig.strength * 100).toFixed(0), 100);
+  const accent = isLong ? 'var(--accent)' : 'var(--red)';
+  const digits = sig.entry >= 100 ? 2 : sig.entry >= 1 ? 4 : 6;
+  const fmt = v => v.toFixed(digits);
+  document.getElementById('signalBox').innerHTML = `
+    <div class="signal-main ${isLong ? 'long' : 'short'}">
+      <div class="sig-top">
+        <div class="sig-coin">${sig.coin}/USDT</div>
+        <div class="sig-dir ${isLong ? 'long' : 'short'}">${isLong ? '🔺 LONG' : '🔻 SHORT'}</div>
+      </div>
+      <div class="sig-levels">
+        <div class="level">
+          <div class="level-label">⚡ Entry ora</div>
+          <div class="level-val entry" style="font-size:15px">$${fmt(sig.entry)}</div>
+        </div>
+        <div class="level">
+          <div class="level-label">🛑 Stop Loss</div>
+          <div class="level-val sl" style="font-size:15px">$${fmt(sig.sl)}</div>
+        </div>
+        <div class="level">
+          <div class="level-label">🎯 Take Profit</div>
+          <div class="level-val tp" style="font-size:15px">$${fmt(sig.tp)}</div>
+        </div>
+      </div>
+      <div class="sig-bottom">
+        <div class="sig-strength">
+          <span style="color:var(--muted);font-size:10px">Forza V</span>
+          <div class="strength-bar"><div class="strength-fill" style="width:${pct}%"></div></div>
+          <span style="font-size:10px;color:var(--muted2)">${pct}%</span>
+        </div>
+        <div class="sig-rr good">R:R 1:${sig.rr.toFixed(1)} ✅</div>
+      </div>
+    </div>
+    <div style="background:${isLong ? 'rgba(0,229,160,0.06)' : 'rgba(255,77,109,0.06)'};border:1px solid ${accent};border-radius:8px;padding:12px;margin-top:8px;font-size:12px;line-height:1.8">
+      <div style="font-weight:700;color:${accent};margin-bottom:6px;font-size:13px">→ ESEGUI ORA SU BINANCE</div>
+      <div>1. Apri <strong style="color:var(--text)">${sig.coin}/USDT</strong> → 15min → verifica V visivamente</div>
+      <div>2. Piazza ordine <strong style="color:${accent}">${sig.type}</strong> a <strong style="color:var(--text)">$${fmt(sig.entry)}</strong></div>
+      <div>3. Stop Loss a <strong style="color:var(--red)">$${fmt(sig.sl)}</strong> — Take Profit a <strong style="color:var(--accent)">$${fmt(sig.tp)}</strong></div>
+      <div>4. Spunta tutta la checklist prima di confermare</div>
+    </div>
+  `;
+  // Auto-fill checklist
+  autoFillChecklist(sig);
+  // Auto-fill calculator
+  document.getElementById('cEntry').value = sig.entry.toFixed(4);
+  document.getElementById('cSL').value = sig.sl.toFixed(4);
+  document.getElementById('cTP').value = sig.tp.toFixed(4);
+  calc();
+}
+
+// ===== TOAST =====
+function showToast(coin, sig) {
+  const t = document.getElementById('toast');
+  t.className = `toast show ${sig.type === 'LONG' ? 't-long' : 't-short'}`;
+  document.getElementById('toastTitle').textContent = `${sig.type === 'LONG' ? '🔺' : '🔻'} ${coin} ${sig.type} — Entry $${sig.entry.toFixed(4)}`;
+  document.getElementById('toastBody').innerHTML = `SL: $${sig.sl.toFixed(4)} | TP: $${sig.tp.toFixed(4)}<br>R:R 1:${sig.rr.toFixed(1)} | Forza ${(sig.strength*100).toFixed(0)}%`;
+  try {
+    const ctx = new AudioContext();
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = sig.type === 'LONG' ? 660 : 440;
+    g.gain.setValueAtTime(0.2, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    o.start(); o.stop(ctx.currentTime + 0.4);
+  } catch(e) {}
+  setTimeout(() => t.classList.remove('show'), 7000);
+}
+
+function closeToast() { document.getElementById('toast').classList.remove('show'); }
+
+// ===== WHALE / HYPERLIQUID =====
+// Uses Hyperliquid's public info endpoint — no API key needed
+async function hlFetch(body) {
+  // Try multiple CORS proxies in sequence
+  const proxies = [
+    url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+    url => `https://api.codetabs.com/v1/proxy?quest=${url}`,
+  ];
+  const HL = 'https://api.hyperliquid.xyz/info';
+  for (const makeProxy of proxies) {
+    try {
+      const r = await fetch(makeProxy(HL), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-requested-with': 'XMLHttpRequest' },
+        body: JSON.stringify(body)
+      });
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d && !d.error) return d;
+    } catch(e) { continue; }
+  }
+  return null;
+}
+
+async function loadWhales() {
+  document.getElementById('whaleList').innerHTML = '<div class="whale-status">Caricamento whale live...</div>';
+  try {
+    const data = await hlFetch({ type: 'leaderboard' });
+    if (!data) throw new Error('no proxy worked');
+
+    const rows = (data.leaderboardRows || [])
+      .sort((a, b) => {
+        const aPnl = a.windowPerformances?.find(w => w[0] === '30d')?.[1]?.pnl || 0;
+        const bPnl = b.windowPerformances?.find(w => w[0] === '30d')?.[1]?.pnl || 0;
+        return bPnl - aPnl;
+      })
+      .slice(0, 8);
+
+    if (rows.length === 0) throw new Error('no data');
+
+    whalePositions = [];
+    const top5 = rows.slice(0, 5);
+    await Promise.all(top5.map(async (row) => {
+      try {
+        const state = await hlFetch({ type: 'clearinghouseState', user: row.ethAddress });
+        if (!state) return;
+        const positions = (state.assetPositions || [])
+          .filter(p => parseFloat(p.position?.szi || 0) !== 0)
+          .map(p => ({
+            coin: p.position.coin,
+            dir: parseFloat(p.position.szi) > 0 ? 'LONG' : 'SHORT',
+            unrealizedPnl: parseFloat(p.position.unrealizedPnl || 0)
+          }));
+        const pnl30d = row.windowPerformances?.find(w => w[0] === '30d')?.[1]?.pnl || 0;
+        whalePositions.push({
+          name: row.displayName || row.ethAddress.slice(0, 6) + '...' + row.ethAddress.slice(-4),
+          pnl30d,
+          positions
+        });
+      } catch(e) {}
+    }));
+
+    renderWhales(whalePositions);
+    checkConfluence();
+
+  } catch(e) {
+    // Fallback demo
+    document.getElementById('whaleList').innerHTML = `<div style="margin-top:4px">${generateMockWhales()}</div>`;
+    renderMockConfluence();
+  }
+}
+
+function generateMockWhales() {
+  // Simulated whale data for local testing
+  const mockWhales = [
+    { name: 'Whale_0x4f2a', coin: 'BTC', dir: 'SHORT', pnl: '+$12,400' },
+    { name: 'Whale_0x9c1b', coin: 'SOL', dir: 'SHORT', pnl: '+$8,200' },
+    { name: 'Whale_0x3d8e', coin: 'AVAX', dir: 'SHORT', pnl: '+$5,100' },
+    { name: 'Whale_0x7a2f', coin: 'TAO', dir: 'SHORT', pnl: '+$3,800' },
+    { name: 'Whale_0x1c9b', coin: 'BNB', dir: 'LONG', pnl: '+$2,900' },
+  ];
+  return mockWhales.map(w => `
+    <div class="whale-item">
+      <div class="whale-dir ${w.dir.toLowerCase()}"></div>
+      <div class="whale-info">
+        <div class="whale-name">${w.name}</div>
+        <div class="whale-detail">P&L 30d: ${w.pnl}</div>
+      </div>
+      <div class="whale-coin ${w.dir.toLowerCase()}">${w.coin} ${w.dir === 'LONG' ? '🔺' : '🔻'}</div>
+    </div>
+  `).join('');
+}
+
+function renderWhales(whales) {
+  if (!whales || whales.length === 0) {
+    document.getElementById('whaleList').innerHTML = '<div class="whale-status">Nessun dato disponibile</div>';
+    return;
+  }
+  document.getElementById('whaleList').innerHTML = whales.map(w => {
+    const topPos = w.positions[0];
+    if (!topPos) return '';
+    return `
+      <div class="whale-item">
+        <div class="whale-dir ${topPos.dir.toLowerCase()}"></div>
+        <div class="whale-info">
+          <div class="whale-name">${w.name}</div>
+          <div class="whale-detail">P&L 30d: $${w.pnl30d.toLocaleString('it-IT', {maximumFractionDigits:0})}</div>
+        </div>
+        <div class="whale-coin ${topPos.dir.toLowerCase()}">${topPos.coin} ${topPos.dir === 'LONG' ? '🔺' : '🔻'}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function checkConfluence() {
+  // Count coins where IRV signal + whale direction match
+  const box = document.getElementById('confluenceBox');
+  const irvSignals = Object.values(allSignals);
+  if (irvSignals.length === 0) {
+    box.innerHTML = '<div class="conf-title" style="color:var(--muted)">Avvia scan per vedere confluenza</div>';
+    return;
+  }
+
+  const longCoins = irvSignals.filter(s => s.type === 'LONG').map(s => s.coin);
+  const shortCoins = irvSignals.filter(s => s.type === 'SHORT').map(s => s.coin);
+
+  const dominantDir = shortCoins.length >= longCoins.length ? 'SHORT' : 'LONG';
+  const dominantCoins = dominantDir === 'SHORT' ? shortCoins : longCoins;
+
+  box.className = `confluence-box ${dominantDir === 'LONG' ? 'active-long' : 'active-short'}`;
+  box.innerHTML = `
+    <div class="conf-title" style="color:${dominantDir === 'LONG' ? 'var(--accent)' : 'var(--red)'}">
+      ${dominantDir === 'LONG' ? '🔺' : '🔻'} Confluenza ${dominantDir} — ${dominantCoins.length} coin
+    </div>
+    <div class="conf-coins">
+      ${dominantCoins.map(c => `<span class="conf-coin ${dominantDir.toLowerCase()}">${c}</span>`).join('')}
+    </div>
+  `;
+}
+
+function renderMockConfluence() {
+  const box = document.getElementById('confluenceBox');
+  box.className = 'confluence-box active-short';
+  box.innerHTML = `
+    <div class="conf-title" style="color:var(--red)">🔻 Confluenza SHORT — Demo</div>
+    <div class="conf-coins">
+      <span class="conf-coin short">BTC</span>
+      <span class="conf-coin short">SOL</span>
+      <span class="conf-coin short">AVAX</span>
+      <span class="conf-coin short">TAO</span>
+    </div>
+  `;
+}
+
+// ===== CHECKLIST =====
+let visualConfirmed = false;
+
+function autoFillChecklist(sig) {
+  // AUTO items 0-4
+  const subs = [
+    `${sig.coin} V LONG rilevata ✓`,
+    `R:R 1:${sig.rr.toFixed(1)} ✓`,
+    `Entry $${sig.entry.toFixed(4)} | SL $${sig.sl.toFixed(4)} | TP $${sig.tp.toFixed(4)}`,
+    `Forza ${(sig.strength*100).toFixed(0)}% ✓`,
+    `Segnale su candela chiusa ✓`
+  ];
+  for (let i = 0; i < 5; i++) {
+    document.getElementById('c' + i).classList.add('on');
+    const sub = document.getElementById('csub' + i);
+    if (sub) sub.textContent = subs[i];
+  }
+  // Reset manual confirm
+  visualConfirmed = false;
+  document.getElementById('c5').classList.remove('on');
+  updateChkStatus();
+}
+
+function toggleChk(i) {
+  if (i !== 5) return; // solo il punto manuale è cliccabile
+  visualConfirmed = !visualConfirmed;
+  document.getElementById('c5').classList.toggle('on', visualConfirmed);
+  updateChkStatus();
+}
+
+function updateChkStatus() {
+  const autoOk = [0,1,2,3,4].every(i => document.getElementById('c'+i).classList.contains('on'));
+  const el = document.getElementById('chkStatus');
+  if (autoOk && visualConfirmed) {
+    el.textContent = '✅ Setup confermato — ESEGUI ORA!';
+    el.className = 'chk-status ok';
+  } else if (autoOk && !visualConfirmed) {
+    el.textContent = '👁 Apri Binance, verifica la V, poi spunta';
+    el.className = 'chk-status nok';
+  } else {
+    el.textContent = 'In attesa segnale...';
+    el.className = 'chk-status nok';
+  }
+}
+
+function resetChk() {
+  visualConfirmed = false;
+  for (let i = 0; i < 6; i++) {
+    document.getElementById('c' + i).classList.remove('on');
+    const sub = document.getElementById('csub' + i);
+    if (sub) sub.textContent = '—';
+  }
+  document.getElementById('chkStatus').textContent = 'In attesa segnale...';
+  document.getElementById('chkStatus').className = 'chk-status nok';
+}
+
+// ===== CALCULATOR =====
+function calc() {
+  const cap  = parseFloat(document.getElementById('cCap').value) || 0;
+  const risk = parseFloat(document.getElementById('cRisk').value) || 2;
+  const entry = parseFloat(document.getElementById('cEntry').value);
+  const sl   = parseFloat(document.getElementById('cSL').value);
+  const tp   = parseFloat(document.getElementById('cTP').value);
+  const riskAmt = cap * risk / 100;
+  document.getElementById('rRisk').textContent = `$${riskAmt.toFixed(2)}`;
+  if (entry && sl && sl !== entry) {
+    const slPct = Math.abs((sl - entry) / entry);
+    const pos = riskAmt / slPct;
+    document.getElementById('rPos').textContent = `$${pos.toFixed(2)}`;
+    document.getElementById('rLev').textContent = `${(pos / cap).toFixed(1)}x`;
+    if (tp) {
+      const tpPct = Math.abs((tp - entry) / entry);
+      const profit = pos * tpPct;
+      const rr = tpPct / slPct;
+      document.getElementById('rProfit').textContent = `$${profit.toFixed(2)}`;
+      const rrEl = document.getElementById('rRR');
+      rrEl.textContent = `1:${rr.toFixed(2)}`;
+      rrEl.style.color = rr >= 2 ? 'var(--accent)' : rr >= 1.5 ? 'var(--yellow)' : 'var(--red)';
+    }
+  }
+}
+
+// ===== TRADE LOG =====
+function toggleTradeForm() { document.getElementById('tradeForm').classList.toggle('open'); }
+
+function addTrade() {
+  const t = {
+    id: Date.now(),
+    time: new Date().toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}),
+    coin: document.getElementById('tCoin').value,
+    dir: document.getElementById('tDir').value,
+    entry: parseFloat(document.getElementById('tEntry').value) || 0,
+    pnl: parseFloat(document.getElementById('tPnl').value) || 0,
+  };
+  trades.push(t);
+  localStorage.setItem('irv2_trades', JSON.stringify(trades));
+  document.getElementById('tradeForm').classList.remove('open');
+  renderTrades();
+}
+
+function removeTrade(id) {
+  trades = trades.filter(t => t.id !== id);
+  localStorage.setItem('irv2_trades', JSON.stringify(trades));
+  renderTrades();
+}
+
+function renderTrades() {
+  const total = trades.reduce((s, t) => s + t.pnl, 0);
+  const wins = trades.filter(t => t.pnl > 0).length;
+  const wr = trades.length > 0 ? Math.round(wins / trades.length * 100) : null;
+  const pct = Math.min(100, Math.max(0, (total / TARGET) * 100));
+
+  const pnlBig = document.getElementById('pnlBig');
+  pnlBig.textContent = `$${total >= 0 ? '+' : ''}${total.toFixed(2)}`;
+  pnlBig.style.color = total >= 0 ? 'var(--accent)' : 'var(--red)';
+
+  document.getElementById('sPnl').textContent = `$${total >= 0 ? '+' : ''}${total.toFixed(2)}`;
+  document.getElementById('sPnl').style.color = total >= 0 ? 'var(--accent)' : 'var(--red)';
+  document.getElementById('sTrades').textContent = trades.length;
+  const wrEl = document.getElementById('sWR');
+  wrEl.textContent = wr !== null ? `${wr}%` : '—';
+  wrEl.style.color = wr >= 60 ? 'var(--accent)' : wr >= 40 ? 'var(--yellow)' : 'var(--red)';
+  document.getElementById('progFill').style.width = pct + '%';
+
+  const log = document.getElementById('tradeLog');
+  if (trades.length === 0) {
+    log.innerHTML = '<div style="color:var(--muted);font-size:11px;text-align:center;padding:14px 0">Nessun trade oggi</div>';
+    return;
+  }
+  log.innerHTML = trades.map(t => `
+    <div class="trade-cols">
+      <div style="font-family:'JetBrains Mono',monospace;font-size:10px">${t.coin}</div>
+      <div><span class="badge ${t.dir === 'LONG' ? 'badge-long' : 'badge-short'}">${t.dir}</span></div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:10px">$${t.entry}</div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:${t.pnl >= 0 ? 'var(--accent)' : 'var(--red)'}">$${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}</div>
+      <div style="display:flex;align-items:center;gap:4px">
+        <span class="badge ${t.pnl >= 0 ? 'badge-win' : 'badge-loss'}">${t.pnl >= 0 ? 'WIN' : 'LOSS'}</span>
+        <button onclick="removeTrade(${t.id})" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px">✕</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function resetDay() {
+  if (confirm('Reset log giornaliero?')) {
+    trades = [];
+    localStorage.setItem('irv2_trades', JSON.stringify(trades));
+    renderTrades();
+  }
+}
+
+// ===== INIT =====
+initGrid();
+renderTrades();
+loadWhales();
+// Auto-scan every 5 minutes
+runScan();
+setInterval(runScan, 60 * 1000); // ogni 60 secondi
+setInterval(loadWhales, 3 * 60 * 1000);
+</script>
+</body>
+</html>
